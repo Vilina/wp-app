@@ -16,6 +16,7 @@ wp-app/
 │   ├── dev.tfvars      # dev variables
 │   ├── prod.backend    # S3 backend settings for prod (key app/prod/terraform.tfstate)
 │   └── prod.tfvars     # prod variables
+├── packer/             # golden AMI with WordPress: wordpress.pkr.hcl + install.sh
 ├── terraform.tf        # Terraform version, AWS provider, default tags, empty S3 backend
 ├── variables.tf        # Input variables
 ├── locals.tf           # Naming prefix, platform SSM path, account lookups
