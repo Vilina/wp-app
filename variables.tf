@@ -38,3 +38,39 @@ variable "platform_ssm_prefix" {
   type        = string
   default     = "/platform"
 }
+
+# -----------------------------------------------------------------------------
+# Compute
+# -----------------------------------------------------------------------------
+
+variable "instance_type" {
+  description = "EC2 instance type of the WordPress servers."
+  type        = string
+}
+
+variable "asg_min_size" {
+  description = "Minimum number of WordPress servers in the Auto Scaling group."
+  type        = number
+}
+
+variable "asg_max_size" {
+  description = "Maximum number of WordPress servers in the Auto Scaling group."
+  type        = number
+
+  validation {
+    condition     = var.asg_max_size >= var.asg_min_size
+    error_message = "asg_max_size must be at least asg_min_size."
+  }
+}
+
+variable "asg_cpu_target" {
+  description = "Average CPU utilisation (%) the Auto Scaling group keeps by adding or removing servers."
+  type        = number
+  default     = 60
+}
+
+variable "ami_name_pattern" {
+  description = "Name filter for the golden AMI built by packer/; the newest matching image owned by this account is used."
+  type        = string
+  default     = "wp-golden-*"
+}

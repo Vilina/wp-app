@@ -16,6 +16,7 @@ locals {
     "kms/rds/arn",
     "kms/efs/arn",
     "kms/secrets/arn",
+    "kms/ebs/arn",
     "dns/zone-id",
     "dns/domain-name",
   ]
@@ -40,6 +41,7 @@ locals {
   rds_kms_key_arn     = local.platform["kms/rds/arn"]
   efs_kms_key_arn     = local.platform["kms/efs/arn"]
   secrets_kms_key_arn = local.platform["kms/secrets/arn"]
+  ebs_kms_key_arn     = local.platform["kms/ebs/arn"]
   dns_zone_id         = local.platform["dns/zone-id"]
   domain_name         = local.platform["dns/domain-name"]
 }
