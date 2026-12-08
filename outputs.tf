@@ -20,3 +20,18 @@ output "platform_certificate_arn" {
   description = "ACM certificate read from the platform's SSM exports."
   value       = local.certificate_arn
 }
+
+output "alb_dns_name" {
+  description = "DNS name of the load balancer."
+  value       = aws_lb.this.dns_name
+}
+
+output "url" {
+  description = "Public URL of the site."
+  value       = "https://${aws_route53_record.site.fqdn}"
+}
+
+output "ami_id" {
+  description = "Golden AMI the launch template uses."
+  value       = data.aws_ami.wordpress.id
+}

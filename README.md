@@ -20,6 +20,11 @@ wp-app/
 ├── terraform.tf        # Terraform version, AWS provider, default tags, empty S3 backend
 ├── variables.tf        # Input variables
 ├── locals.tf           # Naming prefix, platform SSM path, account lookups
+├── platform.tf         # Reads the platform's SSM exports (VPC, subnets, certificate, KMS keys, DNS)
+├── security-groups.tf  # ALB and EC2 security groups
+├── alb.tf              # Application Load Balancer, HTTPS/HTTP listeners, target group
+├── compute.tf          # Golden AMI lookup, launch template, Auto Scaling group, CPU scaling
+├── dns.tf              # Route 53 alias record for the environment's domain
 └── outputs.tf          # Terraform outputs
 ```
 
