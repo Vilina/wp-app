@@ -74,3 +74,39 @@ variable "ami_name_pattern" {
   type        = string
   default     = "wp-golden-*"
 }
+
+# -----------------------------------------------------------------------------
+# Database
+# -----------------------------------------------------------------------------
+
+variable "db_instance_class" {
+  description = "RDS instance class of the WordPress database."
+  type        = string
+}
+
+variable "db_multi_az" {
+  description = "Keep a standby copy of the database in a second availability zone."
+  type        = bool
+}
+
+variable "db_allocated_storage" {
+  description = "Database storage in GiB."
+  type        = number
+  default     = 20
+}
+
+variable "db_backup_retention_days" {
+  description = "Days of automated database backups (0 turns them off)."
+  type        = number
+}
+
+variable "db_skip_final_snapshot" {
+  description = "Delete the database without a final snapshot on destroy. Keep false where the data matters."
+  type        = bool
+}
+
+variable "db_password_version" {
+  description = "Increase by one to generate a new database password on the next apply."
+  type        = number
+  default     = 1
+}

@@ -35,3 +35,13 @@ output "ami_id" {
   description = "Golden AMI the launch template uses."
   value       = data.aws_ami.wordpress.id
 }
+
+output "db_endpoint" {
+  description = "Database host name for wp-config.php."
+  value       = aws_db_instance.this.address
+}
+
+output "db_secret_arn" {
+  description = "Secrets Manager secret with the database user and password."
+  value       = aws_secretsmanager_secret.db.arn
+}
