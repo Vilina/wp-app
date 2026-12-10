@@ -3,7 +3,11 @@
 # every server in the Auto Scaling group sees the same files.
 #   - encrypted at rest with the platform's EFS key
 #   - one mount target per private subnet (servers mount the one in their AZ)
-#   - file system policy refuses connections without TLS
+#   - servers mount through an access point that runs every file operation as
+#     apache (uid/gid 48), so root on a server never has root on EFS
+#   - file system policy: TLS only, access point only, and no allow of its own;
+#     a client gets in only with an IAM allow, i.e. the server role
+#     (<name_prefix>-ec2 from wp-platform-infra/bootstrap; mount option iam)
 # -----------------------------------------------------------------------------
 
 resource "aws_efs_file_system" "wp_content" {
@@ -34,6 +38,31 @@ resource "aws_efs_mount_target" "wp_content" {
   security_groups = [aws_security_group.efs.id]
 }
 
+resource "aws_efs_access_point" "wp_content" {
+  file_system_id = aws_efs_file_system.wp_content.id
+
+  # Every operation through the access point runs as apache.
+  posix_user {
+    uid = 48
+    gid = 48
+  }
+
+  # EFS creates /wp-content on first use, owned by apache.
+  root_directory {
+    path = "/wp-content"
+
+    creation_info {
+      owner_uid   = 48
+      owner_gid   = 48
+      permissions = "755"
+    }
+  }
+
+  tags = {
+    Name = "${local.name_prefix}-wp-content"
+  }
+}
+
 data "aws_iam_policy_document" "efs" {
   statement {
     sid       = "DenyWithoutTls"
@@ -53,13 +82,14 @@ data "aws_iam_policy_document" "efs" {
     }
   }
 
-  # Without an allow, the policy would block all NFS clients; access stays
-  # limited by the security group (servers only).
+  # Mounting the file system directly (not through the access point) is refused.
   statement {
-    sid = "AllowMountFromVpc"
+    sid    = "DenyWithoutAccessPoint"
+    effect = "Deny"
     actions = [
       "elasticfilesystem:ClientMount",
       "elasticfilesystem:ClientWrite",
+      "elasticfilesystem:ClientRootAccess",
     ]
     resources = [aws_efs_file_system.wp_content.arn]
 
@@ -69,11 +99,14 @@ data "aws_iam_policy_document" "efs" {
     }
 
     condition {
-      test     = "Bool"
-      variable = "elasticfilesystem:AccessedViaMountTarget"
-      values   = ["true"]
+      test     = "StringNotEquals"
+      variable = "elasticfilesystem:AccessPointArn"
+      values   = [aws_efs_access_point.wp_content.arn]
     }
   }
+
+  # No allow statement on purpose: anonymous clients are refused, and only
+  # principals with an IAM allow (the server role) can mount.
 }
 
 resource "aws_efs_file_system_policy" "wp_content" {

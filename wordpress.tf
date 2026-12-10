@@ -70,6 +70,7 @@ locals {
   user_data = templatefile("${path.module}/templates/user-data.sh.tftpl", {
     aws_region       = var.aws_region
     efs_id           = aws_efs_file_system.wp_content.id
+    access_point_id  = aws_efs_access_point.wp_content.id
     db_host          = aws_db_instance.this.address
     db_name          = local.db_name
     db_secret_arn    = aws_secretsmanager_secret.db.arn
