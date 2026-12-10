@@ -25,6 +25,7 @@ wp-app/
 ├── alb.tf              # Application Load Balancer, HTTPS/HTTP listeners, target group
 ├── compute.tf          # Golden AMI lookup, launch template, Auto Scaling group, CPU scaling
 ├── database.tf       # RDS MySQL, parameter group (SSL only), password secret in Secrets Manager
+├── efs.tf            # EFS for wp-content (uploads, plugins, themes), TLS-only access
 ├── dns.tf              # Route 53 alias record for the environment's domain
 └── outputs.tf          # Terraform outputs
 ```

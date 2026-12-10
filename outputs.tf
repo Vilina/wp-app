@@ -45,3 +45,8 @@ output "db_secret_arn" {
   description = "Secrets Manager secret with the database user and password."
   value       = aws_secretsmanager_secret.db.arn
 }
+
+output "efs_id" {
+  description = "EFS file system for wp-content."
+  value       = aws_efs_file_system.wp_content.id
+}
