@@ -60,6 +60,14 @@ resource "aws_launch_template" "web" {
       tags          = merge(data.aws_default_tags.current.tags, { Name = "${local.name_prefix}-web" })
     }
   }
+
+  # The boot script reads these secrets by ARN; nothing else references the
+  # versions, so make sure the values exist before any server can start.
+  depends_on = [
+    aws_secretsmanager_secret_version.db,
+    aws_secretsmanager_secret_version.wp_salts,
+    aws_secretsmanager_secret_version.wp_admin,
+  ]
 }
 
 resource "aws_autoscaling_group" "web" {
