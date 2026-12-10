@@ -4,6 +4,28 @@ The application and compute layers of the WordPress deployment: load balancer, E
 
 Each environment (`dev`, `prod`) is a separate deployment of the same code with its own variables and its own state.
 
+## Architecture
+
+![Resources created in each environment](docs/architecture.svg)
+
+Each environment (`dev`, `prod`) gets this layout: wp-platform-infra creates the network, DNS zone, certificate, KMS keys and SSM exports; this repo adds the load balancer, servers, shared files, database, security groups and secrets. `wp-platform-infra/bootstrap` (state bucket, GitHub OIDC roles, server roles) is shared by both environments.
+
+Request path: Route 53 → load balancer (HTTPS) → servers in private subnets → EFS (`wp-content`) and RDS. Servers reach the internet only outbound, through the NAT gateway.
+
+### Roles and access
+
+![Who gets which role and what it can do](docs/access.svg)
+
+CI (continuous integration) signs in to AWS through GitHub OIDC; no AWS keys are stored in GitHub. Plan roles are read-only. The dev apply roles may change only resources tagged `Environment=dev`; prod apply roles are administrators, but run only after approval in the `prod` GitHub environment. The CI roles and the server roles are created in `wp-platform-infra/bootstrap`.
+
+### Running sites
+
+| dev: [dev.vilina.c-loud.am](https://dev.vilina.c-loud.am) | prod: [vilina.c-loud.am](https://vilina.c-loud.am) |
+| --- | --- |
+| ![dev site](docs/site-dev.png) | ![prod site](docs/site-prod.png) |
+
+Screenshots taken on 2026-12-11.
+
 ## Project structure
 
 ```text
@@ -16,6 +38,7 @@ wp-app/
 │   ├── dev.tfvars      # dev variables
 │   ├── prod.backend    # S3 backend settings for prod (key app/prod/terraform.tfstate)
 │   └── prod.tfvars     # prod variables
+├── docs/               # architecture.svg, access.svg (diagrams), site screenshots
 ├── packer/             # golden AMI with WordPress: wordpress.pkr.hcl + install.sh
 ├── terraform.tf        # Terraform version, AWS provider, default tags, empty S3 backend
 ├── variables.tf        # Input variables
