@@ -50,3 +50,8 @@ output "efs_id" {
   description = "EFS file system for wp-content."
   value       = aws_efs_file_system.wp_content.id
 }
+
+output "wp_admin_secret_arn" {
+  description = "Secrets Manager secret with the first WordPress administrator's login."
+  value       = aws_secretsmanager_secret.wp_admin.arn
+}

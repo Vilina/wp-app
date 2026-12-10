@@ -110,3 +110,25 @@ variable "db_password_version" {
   type        = number
   default     = 1
 }
+
+# -----------------------------------------------------------------------------
+# WordPress
+# -----------------------------------------------------------------------------
+
+variable "wp_site_title" {
+  description = "Site title set when WordPress is installed."
+  type        = string
+  default     = "WordPress on AWS"
+}
+
+variable "wp_admin_email" {
+  description = "E-mail of the first administrator. Null means admin@<domain_name>."
+  type        = string
+  default     = null
+}
+
+variable "wp_secrets_version" {
+  description = "Increase by one to generate new WordPress salts and admin password secrets on the next apply (salts log everyone out; the admin password only matters before the first install)."
+  type        = number
+  default     = 1
+}

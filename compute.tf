@@ -24,6 +24,14 @@ resource "aws_launch_template" "web" {
   vpc_security_group_ids = [aws_security_group.ec2.id]
   update_default_version = true
 
+  # Role from wp-platform-infra/bootstrap: read <name_prefix>-* secrets, SSM Session Manager.
+  iam_instance_profile {
+    arn = data.aws_iam_instance_profile.web.arn
+  }
+
+  # Mounts EFS, writes wp-config.php, installs WordPress on first boot.
+  user_data = base64encode(local.user_data)
+
   metadata_options {
     http_endpoint               = "enabled"
     http_tokens                 = "required" # IMDSv2 only
@@ -52,6 +60,14 @@ resource "aws_launch_template" "web" {
       tags          = merge(data.aws_default_tags.current.tags, { Name = "${local.name_prefix}-web" })
     }
   }
+
+  # The boot script reads these secrets by ARN; nothing else references the
+  # versions, so make sure the values exist before any server can start.
+  depends_on = [
+    aws_secretsmanager_secret_version.db,
+    aws_secretsmanager_secret_version.wp_salts,
+    aws_secretsmanager_secret_version.wp_admin,
+  ]
 }
 
 resource "aws_autoscaling_group" "web" {

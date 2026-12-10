@@ -1,0 +1,122 @@
+#!/bin/bash
+# Runs once as root on every new WordPress server (cloud-init user data).
+# Output: /var/log/cloud-init-output.log (open a shell with SSM Session Manager).
+#
+# The load balancer only sends traffic once /healthz.html exists again at the
+# end, so a server that fails here never becomes healthy and gets replaced.
+set -euo pipefail
+
+export AWS_DEFAULT_REGION="${aws_region}"
+WEB_ROOT=/var/www/html
+CONTENT="$WEB_ROOT/wp-content"
+
+rm -f "$WEB_ROOT/healthz.html"
+
+secret() { aws secretsmanager get-secret-value --secret-id "$1" --query SecretString --output text; }
+
+# --- Shared files: EFS over wp-content, encrypted in transit (TLS) -------------
+
+echo "${efs_id}:/ $CONTENT efs _netdev,tls 0 0" >>/etc/fstab
+for attempt in $(seq 1 30); do
+  mount "$CONTENT" && break
+  echo "EFS not reachable yet (attempt $attempt), retrying"
+  sleep 10
+done
+mountpoint -q "$CONTENT"
+
+# --- Database and WordPress secrets ---------------------------------------------
+
+DB_JSON=$(secret "${db_secret_arn}")
+DB_USER=$(jq -r .username <<<"$DB_JSON")
+DB_PASSWORD=$(jq -r .password <<<"$DB_JSON")
+SALTS_JSON=$(secret "${salts_secret_arn}")
+salt() { jq -r --arg k "$1" '.[$k]' <<<"$SALTS_JSON"; }
+
+# Wait for the database (it may still be starting), over TLS.
+for attempt in $(seq 1 30); do
+  MYSQL_PWD="$DB_PASSWORD" mysqladmin --ssl --host="${db_host}" --user="$DB_USER" ping && break
+  echo "Database not reachable yet (attempt $attempt), retrying"
+  sleep 10
+done
+
+# --- wp-config.php ----------------------------------------------------------------
+
+umask 027
+cat >"$WEB_ROOT/wp-config.php" <<WPCONFIG
+<?php
+define('DB_NAME', '${db_name}');
+define('DB_USER', '$DB_USER');
+define('DB_PASSWORD', '$DB_PASSWORD');
+define('DB_HOST', '${db_host}');
+define('DB_CHARSET', 'utf8mb4');
+define('DB_COLLATE', '');
+// The database only accepts encrypted connections (require_secure_transport).
+define('MYSQL_CLIENT_FLAGS', MYSQLI_CLIENT_SSL);
+
+define('AUTH_KEY',         '$(salt AUTH_KEY)');
+define('SECURE_AUTH_KEY',  '$(salt SECURE_AUTH_KEY)');
+define('LOGGED_IN_KEY',    '$(salt LOGGED_IN_KEY)');
+define('NONCE_KEY',        '$(salt NONCE_KEY)');
+define('AUTH_SALT',        '$(salt AUTH_SALT)');
+define('SECURE_AUTH_SALT', '$(salt SECURE_AUTH_SALT)');
+define('LOGGED_IN_SALT',   '$(salt LOGGED_IN_SALT)');
+define('NONCE_SALT',       '$(salt NONCE_SALT)');
+
+define('WP_HOME', '${site_url}');
+define('WP_SITEURL', '${site_url}');
+define('FORCE_SSL_ADMIN', true);
+
+// Core comes from the image; update it by building a new one.
+define('AUTOMATIC_UPDATER_DISABLED', true);
+define('WP_AUTO_UPDATE_CORE', false);
+define('DISALLOW_FILE_EDIT', true);
+define('FS_METHOD', 'direct');
+
+\$table_prefix = 'wp_';
+
+if (!defined('ABSPATH')) {
+    define('ABSPATH', __DIR__ . '/');
+}
+require_once ABSPATH . 'wp-settings.php';
+WPCONFIG
+umask 022
+chown root:apache "$WEB_ROOT/wp-config.php"
+chmod 0640 "$WEB_ROOT/wp-config.php"
+
+# --- First server only: seed wp-content and install WordPress ----------------------
+# Servers can boot at the same time; an EFS file lock lets one do this at a time.
+
+exec 9>"$CONTENT/.boot.lock"
+flock 9
+
+if [[ ! -e "$CONTENT/.seeded" ]]; then
+  cp -a /usr/share/wp-content-seed/. "$CONTENT/"
+  chown -R apache:apache "$CONTENT"
+  touch "$CONTENT/.seeded"
+fi
+
+ADMIN_JSON=$(secret "${admin_secret_arn}")
+WP_ADMIN_USER=$(jq -r .username <<<"$ADMIN_JSON") \
+WP_ADMIN_PASSWORD=$(jq -r .password <<<"$ADMIN_JSON") \
+WP_ADMIN_EMAIL=$(jq -r .email <<<"$ADMIN_JSON") \
+WP_TITLE="${site_title}" \
+  sudo --preserve-env=WP_ADMIN_USER,WP_ADMIN_PASSWORD,WP_ADMIN_EMAIL,WP_TITLE -u apache php <<'PHP'
+<?php
+define('WP_INSTALLING', true);
+require '/var/www/html/wp-load.php';
+require_once ABSPATH . 'wp-admin/includes/upgrade.php';
+if (is_blog_installed()) {
+    echo "WordPress already installed\n";
+} else {
+    wp_install(getenv('WP_TITLE'), getenv('WP_ADMIN_USER'), getenv('WP_ADMIN_EMAIL'), true, '', wp_slash(getenv('WP_ADMIN_PASSWORD')));
+    echo "WordPress installed\n";
+}
+PHP
+
+flock -u 9
+exec 9>&-
+
+# --- Ready ----------------------------------------------------------------------------
+
+systemctl restart php-fpm httpd
+echo "ok" >"$WEB_ROOT/healthz.html"

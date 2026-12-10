@@ -26,6 +26,8 @@ wp-app/
 ├── compute.tf          # Golden AMI lookup, launch template, Auto Scaling group, CPU scaling
 ├── database.tf       # RDS MySQL, parameter group (SSL only), password secret in Secrets Manager
 ├── efs.tf            # EFS for wp-content (uploads, plugins, themes), TLS-only access
+├── wordpress.tf      # Salts and first-admin secrets, server role lookup, boot script inputs
+├── templates/        # user-data.sh.tftpl: boot script (mount EFS, wp-config.php, first install)
 ├── dns.tf              # Route 53 alias record for the environment's domain
 └── outputs.tf          # Terraform outputs
 ```
