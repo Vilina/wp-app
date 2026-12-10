@@ -15,8 +15,9 @@ rm -f "$WEB_ROOT/healthz.html"
 secret() { aws secretsmanager get-secret-value --secret-id "$1" --query SecretString --output text; }
 
 # --- Shared files: EFS over wp-content, encrypted in transit (TLS) -------------
+# iam: sign in with the server role. accesspoint: everything runs as apache.
 
-echo "${efs_id}:/ $CONTENT efs _netdev,tls 0 0" >>/etc/fstab
+echo "${efs_id}:/ $CONTENT efs _netdev,tls,iam,accesspoint=${access_point_id} 0 0" >>/etc/fstab
 for attempt in $(seq 1 30); do
   mount "$CONTENT" && break
   echo "EFS not reachable yet (attempt $attempt), retrying"
@@ -90,8 +91,8 @@ exec 9>"$CONTENT/.boot.lock"
 flock 9
 
 if [[ ! -e "$CONTENT/.seeded" ]]; then
-  cp -a /usr/share/wp-content-seed/. "$CONTENT/"
-  chown -R apache:apache "$CONTENT"
+  # The access point stores everything as apache, so cp keeps modes and times but not the owner.
+  cp -a --no-preserve=ownership /usr/share/wp-content-seed/. "$CONTENT/"
   touch "$CONTENT/.seeded"
 fi
 
