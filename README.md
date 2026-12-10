@@ -20,6 +20,8 @@ CI (continuous integration) signs in to AWS through GitHub OIDC; no AWS keys are
 
 ### Running sites
 
+Addresses come from the platform's `domain_name`.
+
 | dev: [dev.vilina.c-loud.am](https://dev.vilina.c-loud.am) | prod: [vilina.c-loud.am](https://vilina.c-loud.am) |
 | --- | --- |
 | ![dev site](docs/site-dev.png) | ![prod site](docs/site-prod.png) |
@@ -64,6 +66,43 @@ State lives in the bucket created by the platform repo's `bootstrap/`, encrypted
 | dev | `config/dev.backend` | `app/dev/terraform.tfstate` |
 | prod | `config/prod.backend` | `app/prod/terraform.tfstate` |
 
+## Configuration
+
+Everything environment-specific is set in files, not in the code. Change the file, then plan and apply.
+
+| Where | What it sets |
+| --- | --- |
+| `config/<env>.tfvars` | Per-environment values (table below) |
+| `config/<env>.backend` | State bucket, state key, region and state KMS key (from bootstrap's outputs) |
+| SSM `/platform/<env>/...` | Network, certificate, KMS keys and domain: set in [wp-platform-infra's configuration](https://github.com/Vilina/wp-platform-infra#configuration), read here at plan time |
+| `packer/wordpress.pkr.hcl` variables | Golden AMI: `aws_region` (`eu-central-1`), build `instance_type` (`t3.micro`), `wordpress_version` (`7.1.5`) and its `wordpress_sha1` |
+| GitHub repository and environment variables | Role ARNs, region and Terraform version for the workflows. See [Deployment lifecycle](#deployment-lifecycle), step 2 |
+
+The site address is not set here: it comes from the platform's `domain_name` (currently `dev.vilina.c-loud.am` and `vilina.c-loud.am`).
+
+Variables in `config/<env>.tfvars` (defined in `variables.tf`):
+
+| Variable | dev | prod | What it sets |
+| --- | --- | --- | --- |
+| `environment` | `dev` | `prod` | Prefix of every resource name (`dev-wp-alb`) and the `Environment` tag |
+| `aws_region` | `eu-central-1` | `eu-central-1` | Region; must match the platform |
+| `project_name` | `wp` (default) | `wp` (default) | Second part of resource names; the server role must be `<environment>-<project_name>-ec2` |
+| `tags` | `{}` (default) | `{}` (default) | Extra tags on every resource |
+| `platform_ssm_prefix` | `/platform` (default) | `/platform` (default) | Where the platform exports are read from |
+| `instance_type` | `t3.micro` | `t3.micro` | Server size |
+| `asg_min_size` / `asg_max_size` | `1` / `2` | `2` / `6` | Number of servers |
+| `asg_cpu_target` | `60` | `60` | Average CPU % the Auto Scaling group keeps |
+| `ami_name_pattern` | `wp-golden-*` (default) | `wp-golden-*` (default) | Which golden AMI to use (newest match) |
+| `db_instance_class` | `db.t3.micro` | `db.t3.micro` | Database size |
+| `db_multi_az` | `false` | `false` | Standby database in a second AZ |
+| `db_allocated_storage` | `20` (default) | `20` (default) | Database storage in GiB |
+| `db_backup_retention_days` | `1` | `7` | Days of automatic backups |
+| `db_skip_final_snapshot` | `true` | `true` | Destroy without a final snapshot |
+| `db_password_version` | `1` (default) | `1` (default) | Raise by one to generate a new database password |
+| `wp_site_title` | `WordPress on AWS` (default) | same | Site title at install |
+| `wp_admin_email` | `null` (default) | `null` (default) | First admin's e-mail; null means `admin@<domain_name>` |
+| `wp_secrets_version` | `1` (default) | `1` (default) | Raise by one to generate new salts and admin password |
+
 ## Deployment lifecycle
 
 Four layers, deployed in this order. Each later layer reads what the earlier one created.
@@ -77,14 +116,14 @@ Four layers, deployed in this order. Each later layer reads what the earlier one
 
 ### First deploy (empty account)
 
-Prerequisite: the Route 53 hosted zone `vilina.c-loud.am` already exists. Terraform only looks it up.
+Prerequisite: a Route 53 public hosted zone already exists in the account. Its name is set in `hosted_zone_name` and each environment's site address in `domain_name`, both in wp-platform-infra `config/<env>.tfvars` (currently `vilina.c-loud.am`, with `dev.vilina.c-loud.am` for dev). Terraform only looks the zone up; it never creates or deletes it.
 
 1. **Bootstrap, from the laptop.** It creates the state bucket and its KMS key, the GitHub OIDC provider, the 8 CI roles and the 2 server roles. CI can't create these itself, because the roles are what CI signs in with.
    ```bash
    cd wp-platform-infra/bootstrap && terraform init && terraform apply
    ```
    Its state stays on the laptop (`bootstrap/terraform.tfstate`, git-ignored); keep a copy.
-2. **GitHub setup, in both repos** (values from `terraform output` in `bootstrap/`):
+2. **GitHub setup, in both repos** (values from `terraform output` in `bootstrap/`; which repositories may sign in is set in bootstrap's `github_repository` and `additional_repositories`):
    - Environments `dev` and `prod`, each limited to the `main` branch; add yourself as required reviewer on `prod`.
    - Repository variables `AWS_DEV_PLAN_ROLE_ARN`, `AWS_PROD_PLAN_ROLE_ARN`, `AWS_REGION`, `TF_VERSION`.
    - Environment variable `AWS_APPLY_ROLE_ARN` in `dev` and in `prod`.
